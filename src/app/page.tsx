@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { MENU_ITEMS, getBestSellers, type MenuCategory, CATEGORIES } from "@/lib/menuData";
@@ -11,14 +11,24 @@ import { Footer } from "@/components/layout/Footer";
 // SMOKE EFFECTS COMPONENTS
 // ============================================
 
+function seededRandom(seed: number) {
+  const x = Math.sin(seed * 9999) * 10000;
+  return x - Math.floor(x);
+}
+
 // Smoke particle component
-function SmokeParticle({ delay, x }: { delay: number; x: string }) {
+function SmokeParticle({ delay, x, seed }: { delay: number; x: string; seed: number }) {
+  const width = 50 + seededRandom(seed) * 100;
+  const height = 50 + seededRandom(seed + 1) * 100;
+  const driftA = seededRandom(seed + 2) * 50 - 25;
+  const driftB = seededRandom(seed + 3) * 100 - 50;
+
   return (
     <motion.div
       className="absolute rounded-full bg-gradient-to-t from-orange-600/20 via-orange-400/10 to-transparent blur-xl pointer-events-none"
       style={{
-        width: Math.random() * 100 + 50,
-        height: Math.random() * 100 + 50,
+        width,
+        height,
         left: x,
         bottom: -50,
       }}
@@ -27,7 +37,7 @@ function SmokeParticle({ delay, x }: { delay: number; x: string }) {
         opacity: [0, 0.4, 0],
         y: -400,
         scale: [0.5, 1.5, 2.5],
-        x: [0, Math.random() * 50 - 25, Math.random() * 100 - 50],
+        x: [0, driftA, driftB],
       }}
       transition={{
         duration: 5,
@@ -40,11 +50,11 @@ function SmokeParticle({ delay, x }: { delay: number; x: string }) {
 }
 
 // Background smoke flow
-function BackgroundSmoke() {
+function BackgroundSmoke({ count = 15 }: { count?: number }) {
   return (
     <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
-      {[...Array(15)].map((_, i) => (
-        <SmokeParticle key={i} delay={i * 0.7} x={`${Math.random() * 100}%`} />
+      {[...Array(count)].map((_, i) => (
+        <SmokeParticle key={i} delay={i * 0.7} x={`${seededRandom(i + 100) * 100}%`} seed={i + 200} />
       ))}
     </div>
   );
@@ -87,7 +97,7 @@ function FlameEffect() {
   return (
     <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-[800px] h-[300px] pointer-events-none">
       {[...Array(12)].map((_, i) => (
-        <SmokeParticle key={i} delay={i * 0.4} x={`${30 + Math.random() * 40}%`} />
+        <SmokeParticle key={i} delay={i * 0.4} x={`${30 + seededRandom(i + 400) * 40}%`} seed={i + 500} />
       ))}
       <motion.div
         className="absolute bottom-0 left-1/2 -translate-x-1/2 w-full h-40"
@@ -357,10 +367,19 @@ function SmokeButton({ children, onClick, className }: { children: React.ReactNo
 export default function Home() {
   const [mounted, setMounted] = useState(false);
   const [activeCategory, setActiveCategory] = useState<string>("All");
+  const [mobileLite, setMobileLite] = useState(false);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 768px), (prefers-reduced-motion: reduce)");
+    const apply = () => setMobileLite(mq.matches);
+    apply();
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
   }, []);
 
   const bestSellers = getBestSellers();
@@ -373,24 +392,25 @@ export default function Home() {
     { name: "Momos", icon: "🥟" },
     { name: "Rolls", icon: "🌯" },
   ];
+  const smokeCount = useMemo(() => (mobileLite ? 5 : 15), [mobileLite]);
 
   return (
     <>
     <Header />
     <main className="min-h-screen bg-[#0a0a0a] relative overflow-x-hidden pt-0">
       {/* Background smoke effect */}
-      {mounted && <BackgroundSmoke />}
+      {mounted && !mobileLite && <BackgroundSmoke count={smokeCount} />}
 
       {/* ============================================
           HERO SECTION
       ============================================ */}
       <section className="relative min-h-[90vh] flex items-center justify-center overflow-hidden py-16">
         <div className="absolute inset-0 bg-gradient-to-b from-[#0a0a0a] via-[#1a0a00] to-[#0a0a0a]" />
-        {mounted && <FlameEffect />}
-        <FloatingEmoji emoji="🍔" delay={0} x="8%" />
-        <FloatingEmoji emoji="🍟" delay={0.7} x="88%" />
-        <FloatingEmoji emoji="🥤" delay={1.4} x="15%" />
-        <FloatingEmoji emoji="🥟" delay={2.1} x="80%" />
+        {mounted && !mobileLite && <FlameEffect />}
+        {!mobileLite && <FloatingEmoji emoji="🍔" delay={0} x="8%" />}
+        {!mobileLite && <FloatingEmoji emoji="🍟" delay={0.7} x="88%" />}
+        {!mobileLite && <FloatingEmoji emoji="🥤" delay={1.4} x="15%" />}
+        {!mobileLite && <FloatingEmoji emoji="🥟" delay={2.1} x="80%" />}
 
         <div className="relative z-10 text-center px-4 max-w-5xl mx-auto">
           <motion.div
@@ -662,7 +682,7 @@ export default function Home() {
       <section className="py-12 px-4">
         <div className="max-w-4xl mx-auto text-center">
           <Link href="/menu">
-            <SmokeButton className="bg-gradient-to-r from-orange-500 via-orange-600 to-orange-500 text-white font-black text-2xl px-16 py-6 rounded-full shadow-[0_0_50px_rgba(255,102,0,0.5)] hover:shadow-[0_0_80px_rgba(255,102,0,0.7)] transition-all animate-pulse">
+            <SmokeButton className={`bg-gradient-to-r from-orange-500 via-orange-600 to-orange-500 text-white font-black text-2xl px-16 py-6 rounded-full shadow-[0_0_50px_rgba(255,102,0,0.5)] hover:shadow-[0_0_80px_rgba(255,102,0,0.7)] transition-all ${mobileLite ? "" : "animate-pulse"}`}>
               Explore Full Menu →
             </SmokeButton>
           </Link>
